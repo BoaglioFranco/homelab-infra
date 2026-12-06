@@ -1,0 +1,25 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: casita-db-casita
+  namespace: casita
+spec:
+  cluster:
+    name: casita-db
+  name: casita
+  owner: casita_app
+  ensure: present
+  databaseReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: casita-db-notifications
+  namespace: casita
+spec:
+  cluster:
+    name: casita-db
+  name: notifications
+  owner: casita_app
+  ensure: present
+  databaseReclaimPolicy: retain

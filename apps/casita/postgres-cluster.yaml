@@ -1,0 +1,46 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: casita-db
+  namespace: casita
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-202611300810-standard-trixie
+  bootstrap:
+    initdb:
+      # casita_app was the superuser of the old instance, and CNPG does not
+      # import superuser roles, so it must exist before the restore assigns
+      # ownership. Its password and attributes come from managed.roles.
+      postInitSQL:
+        - CREATE ROLE casita_app LOGIN
+      # One-shot import from the previous plain Postgres Deployment (Service
+      # "postgres"). CNPG only runs it when the cluster is first created.
+      import:
+        type: monolith
+        databases:
+          - casita
+          - notifications
+        source:
+          externalCluster: legacy-postgres
+  externalClusters:
+    - name: legacy-postgres
+      connectionParameters:
+        host: postgres
+        port: "5432"
+        user: casita_app
+        dbname: postgres
+        sslmode: disable
+      password:
+        name: postgres-config
+        key: POSTGRES_PASSWORD
+  managed:
+    roles:
+      - name: casita_app
+        ensure: present
+        login: true
+        superuser: false
+        passwordSecret:
+          name: casita-app-credentials
+  storage:
+    storageClass: local-path-retain
+    size: 10Gi
