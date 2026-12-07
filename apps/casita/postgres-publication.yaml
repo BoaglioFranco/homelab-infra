@@ -1,0 +1,16 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Publication
+metadata:
+  name: casita-db-outbox
+  namespace: casita
+spec:
+  cluster:
+    name: casita-db
+  dbname: casita
+  name: casita_outbox
+  target:
+    objects:
+      - table:
+          schema: public
+          name: outbox
+  publicationReclaimPolicy: retain

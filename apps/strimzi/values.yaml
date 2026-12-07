@@ -1,0 +1,13 @@
+# Values for the Strimzi operator Helm chart. The chart version is pinned in
+# the install command in README.md.
+
+# Only Casita runs Kafka; the operator ignores other namespaces.
+watchNamespaces:
+  - casita
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 384Mi
+  limits:
+    memory: 384Mi

@@ -1,0 +1,66 @@
+# Single-node Kafka cluster managed by Strimzi: one node acts as both KRaft
+# controller and broker. Sized for near-zero traffic. Clients in the casita
+# namespace connect to casita-kafka-bootstrap:9092.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: dual
+  namespace: casita
+  labels:
+    strimzi.io/cluster: casita
+spec:
+  replicas: 1
+  roles:
+    - controller
+    - broker
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: 2Gi
+        class: local-path-retain
+        deleteClaim: false
+        kraftMetadata: shared
+  jvmOptions:
+    -Xms: 256m
+    -Xmx: 256m
+  resources:
+    requests:
+      cpu: 50m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: casita
+  namespace: casita
+spec:
+  kafka:
+    version: 4.3.2
+    listeners:
+      # Plaintext without authentication, reachable only inside the cluster.
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+    config:
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      share.coordinator.state.topic.replication.factor: 1
+      share.coordinator.state.topic.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+      num.partitions: 3
+      log.retention.hours: 168
+  entityOperator:
+    topicOperator:
+      resources:
+        requests:
+          cpu: 20m
+          memory: 192Mi
+        limits:
+          memory: 384Mi

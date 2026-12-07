@@ -1,0 +1,14 @@
+# Schedule snapshots from the API's outbox, keyed by calendar event ID.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: casita.calendar-event
+  namespace: casita
+  labels:
+    strimzi.io/cluster: casita
+spec:
+  topicName: casita.calendar_event
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000

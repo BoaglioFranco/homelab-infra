@@ -6,6 +6,11 @@ metadata:
 spec:
   instances: 1
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-202611300810-standard-trixie
+  postgresql:
+    parameters:
+      # Caps the WAL that Debezium's replication slot can hold back if it stops
+      # reading. Past this the slot is invalidated instead of filling the disk.
+      max_slot_wal_keep_size: "1GB"
   bootstrap:
     initdb:
       # casita_app was the superuser of the old instance, and CNPG does not
@@ -41,6 +46,16 @@ spec:
         superuser: false
         passwordSecret:
           name: casita-app-credentials
+      # Reads the outbox from the WAL. REPLICATION is enough: the publication
+      # already exists (postgres-publication.yaml), and streaming it needs no
+      # SELECT on the table.
+      - name: debezium
+        ensure: present
+        login: true
+        replication: true
+        superuser: false
+        passwordSecret:
+          name: casita-debezium-credentials
   storage:
     storageClass: local-path-retain
     size: 10Gi

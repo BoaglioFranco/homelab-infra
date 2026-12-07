@@ -1,0 +1,117 @@
+# Kafka Connect cluster running the Debezium outbox connector. The image is
+# Strimzi's Kafka image plus the Debezium Postgres plugin, built from
+# kafka-connect/ in the casita repository.
+
+# Lets Connect read only the Debezium database credentials, through the
+# Kubernetes Secret config provider below.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: casita-connect-secrets
+  namespace: casita
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["casita-debezium-credentials"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: casita-connect-secrets
+  namespace: casita
+subjects:
+  - kind: ServiceAccount
+    name: casita-connect
+    namespace: casita
+roleRef:
+  kind: Role
+  name: casita-connect-secrets
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaConnect
+metadata:
+  name: casita
+  namespace: casita
+  annotations:
+    # Connectors are managed as KafkaConnector resources, not via the REST API.
+    strimzi.io/use-connector-resources: "true"
+spec:
+  version: 4.3.2
+  replicas: 1
+  image: ghcr.io/boagliofranco/casita-kafka-connect:sha-994a6b57c29c485645ba5ac71ed7b263de1821fa
+  bootstrapServers: casita-kafka-bootstrap:9092
+  groupId: casita-connect
+  configStorageTopic: casita-connect-configs
+  offsetStorageTopic: casita-connect-offsets
+  statusStorageTopic: casita-connect-status
+  config:
+    config.storage.replication.factor: 1
+    offset.storage.replication.factor: 1
+    status.storage.replication.factor: 1
+    config.providers: secrets
+    config.providers.secrets.class: io.strimzi.kafka.KubernetesSecretConfigProvider
+  jvmOptions:
+    -Xms: 256m
+    -Xmx: 384m
+  resources:
+    requests:
+      cpu: 50m
+      memory: 640Mi
+    limits:
+      memory: 1Gi
+  template:
+    pod:
+      imagePullSecrets:
+        - name: ghcr-pull
+---
+# Keep in sync with debezium/casita-outbox-connector.json in the casita
+# repository; only the connection settings and publication autocreate differ.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaConnector
+metadata:
+  name: casita-outbox
+  namespace: casita
+  labels:
+    strimzi.io/cluster: casita
+spec:
+  class: io.debezium.connector.postgresql.PostgresConnector
+  tasksMax: 1
+  config:
+    database.hostname: casita-db-rw
+    database.port: 5432
+    database.sslmode: require
+    database.user: ${secrets:casita/casita-debezium-credentials:username}
+    database.password: ${secrets:casita/casita-debezium-credentials:password}
+    database.dbname: casita
+    topic.prefix: casita
+    plugin.name: pgoutput
+    slot.name: casita_outbox
+    publication.name: casita_outbox
+    # Declared in postgres-publication.yaml.
+    publication.autocreate.mode: disabled
+    table.include.list: public.outbox
+    # Start from the current WAL position; never copy existing outbox rows.
+    snapshot.mode: no_data
+    # Only inserts are messages; the outbox cleanup job's deletes are not.
+    skipped.operations: u,d,t
+    # The slot only advances when Debezium sees a change in the casita
+    # database. The heartbeat writes one every minute, so writes in the
+    # notifications database cannot make the slot hold WAL back.
+    heartbeat.interval.ms: 60000
+    heartbeat.action.query: SELECT pg_logical_emit_message(false, 'heartbeat', now()::varchar)
+    message.prefix.exclude.list: heartbeat
+    extended.headers.enabled: false
+    key.converter: org.apache.kafka.connect.storage.StringConverter
+    value.converter: org.apache.kafka.connect.json.JsonConverter
+    value.converter.schemas.enable: false
+    transforms: outbox
+    transforms.outbox.type: io.debezium.transforms.outbox.EventRouter
+    transforms.outbox.table.field.event.id: id
+    transforms.outbox.table.field.event.key: aggregate_id
+    transforms.outbox.table.field.event.payload: payload
+    transforms.outbox.table.fields.additional.placement: event_type:header:event_type
+    transforms.outbox.table.expand.json.payload: true
+    transforms.outbox.route.by.field: aggregate_type
+    transforms.outbox.route.topic.replacement: casita.${routedByValue}
