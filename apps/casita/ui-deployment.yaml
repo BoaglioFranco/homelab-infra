@@ -17,7 +17,7 @@ spec:
         - name: ghcr-pull
       containers:
         - name: ui
-          image: ghcr.io/boagliofranco/casita-ui:sha-994a6b57c29c485645ba5ac71ed7b263de1821fa
+          image: ghcr.io/boagliofranco/casita-ui:sha-23ef3dec7703e024babb69624455b51e32d609eb
           ports:
             - containerPort: 80
           readinessProbe:
