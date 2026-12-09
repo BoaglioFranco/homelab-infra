@@ -17,7 +17,7 @@ spec:
         - name: ghcr-pull
       containers:
         - name: notifications
-          image: ghcr.io/boagliofranco/casita-notifications:sha-966628663c8bab0486b52e7ba9ce972ce2debce1
+          image: ghcr.io/boagliofranco/casita-notifications:sha-0535886b01dd3e31d5df7dd4cd2e9ae48e663be6
           ports:
             - containerPort: 2346
           envFrom:
